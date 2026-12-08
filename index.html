@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Korean Pic Gallery</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5fa;font-family:Arial;color:#63334c}
+header{text-align:center;background:#ffafd0;color:white;padding:25px 8px}
+h1{font-size:27px}
+main{padding:15px;text-align:center}
+input,button{padding:12px;margin:7px;border:1px solid pink;border-radius:12px;max-width:90%}
+button{background:#f477ad;color:white;border:0;font-weight:bold}
+#search{width:90%;max-width:450px}
+#gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.photo{background:white;padding:8px;border-radius:15px;box-shadow:0 2px 9px #edbfd2}
+.photo img{width:100%;height:170px;object-fit:cover;border-radius:10px}
+.photo p{overflow-wrap:anywhere}
+.photo a{color:#d94c8b}
+.admin{display:none;background:white;padding:15px;border-radius:15px;margin:15px auto;max-width:450px}
+#lock{position:fixed;bottom:10px;right:12px;background:#f477ad;border-radius:50%;width:45px;height:45px}
+.hidden{display:none}
+@media(min-width:650px){#gallery{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🌸 Korean Pic Gallery 🌸</h1>
+<p>Beautiful Korean Photos Collection</p>
+</header>
+
+<main>
+<input id="search" placeholder="🔍 Search photos..." oninput="showPhotos()">
+<div id="gallery"></div>
+
+<div id="loginBox" class="admin">
+<h3>🔐 SABI Admin</h3>
+<input id="password" type="password" placeholder="Admin password">
+<br>
+<button onclick="login()">Login</button>
+<p id="message"></p>
+</div>
+
+<div id="uploadArea" class="admin">
+<h3>📸 Upload Photos</h3>
+<input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+<br>
+<button onclick="uploadPhotos()">Upload Selected Photos</button>
+<button onclick="logout()">Logout</button>
+<p id="uploadMessage"></p>
+</div>
+</main>
+
+<button id="lock" onclick="toggleLogin()">🔒</button>
+
+<script>
+let isAdmin=false;
+
+function toggleLogin(){
+ if(isAdmin){
+  document.getElementById("uploadArea").style.display="block";
+ }else{
+  const box=document.getElementById("loginBox");
+  box.style.display=box.style.display==="block"?"none":"block";
+ }
+}
+
+async function login(){
+ const password=document.getElementById("password").value;
+ const res=await fetch("/login",{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({password})
+ });
+ if(res.ok){
+  isAdmin=true;
+  document.getElementById("loginBox").style.display="none";
+  document.getElementById("uploadArea").style.display="block";
+  document.getElementById("message").textContent="";
+  showPhotos();
+ }else{
+  document.getElementById("message").textContent="Wrong password!";
+ }
+}
+
+async function logout(){
+ await fetch("/logout",{method:"POST"});
+ isAdmin=false;
+ document.getElementById("uploadArea").style.display="none";
+ showPhotos();
+}
+
+async function uploadPhotos(){
+ const files=document.getElementById("files").files;
+ if(!files.length){alert("Select photos first");return}
+ const data=new FormData();
+ for(const file of files)data.append("photos",file);
+ const res=await fetch("/upload",{method:"POST",body:data});
+ if(res.ok){
+  const result=await res.json();
+  document.getElementById("uploadMessage").textContent=
+   result.saved.length+" photos uploaded!";
+  document.getElementById("files").value="";
+  showPhotos();
+ }else{
+  document.getElementById("uploadMessage").textContent="Upload failed";
+ }
+}
+
+async function deletePhoto(name){
+ if(!confirm("Delete this photo?"))return;
+ const res=await fetch("/delete",{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({name})
+ });
+ if(res.ok)showPhotos();
+ else alert("Delete failed");
+}
+
+async function renamePhoto(name,title){
+ const newTitle=prompt("New photo name:",title);
+ if(!newTitle)return;
+ const res=await fetch("/rename",{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({name,title:newTitle})
+ });
+ if(res.ok)showPhotos();
+ else alert("Rename failed");
+}
+
+async function showPhotos(){
+ const gallery=document.getElementById("gallery");
+ const query=document.getElementById("search").value.toLowerCase();
+ try{
+  const res=await fetch("/photos");
+  const photos=await res.json();
+  gallery.innerHTML="";
+  photos.filter(p=>p.title.toLowerCase().includes(query)).forEach(p=>{
+   const card=document.createElement("div");
+   card.className="photo";
+
+   const img=document.createElement("img");
+   img.src="/uploads/"+encodeURIComponent(p.name);
+   img.alt=p.title;
+   card.appendChild(img);
+
+   const title=document.createElement("p");
+   title.textContent=p.title;
+   card.appendChild(title);
+
+   const download=document.createElement("a");
+   download.href=img.src;
+   download.download=p.title;
+   download.textContent="⬇ Download";
+   card.appendChild(download);
+
+   if(isAdmin){
+    const br=document.createElement("br");
+    card.appendChild(br);
+    const rename=document.createElement("button");
+    rename.textContent="Rename";
+    rename.onclick=()=>renamePhoto(p.name,p.title);
+    card.appendChild(rename);
+    const del=document.createElement("button");
+    del.textContent="Delete";
+    del.onclick=()=>deletePhoto(p.name);
+    card.appendChild(del);
+   }
+   gallery.appendChild(card);
+  });
+ }catch(e){
+  gallery.textContent="Gallery load failed";
+ }
+}
+
+showPhotos();
+</script>
+</body>
+</html>
